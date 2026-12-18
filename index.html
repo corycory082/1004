@@ -71,6 +71,12 @@
       font-size: 20px;
     }
 
+    .goal-done {
+      font-size: 28px;
+      font-weight: 700;
+      color: #1e6b2e;
+    }
+
     .summary-number {
       font-size: 32px;
       font-weight: 700;
@@ -294,8 +300,8 @@
         <span class="summary-label">오늘 합계</span>
         <span class="summary-number" id="today-total">0보</span>
       </div>
-      <div class="summary-row">
-        <span class="summary-label">목표까지 남은 걸음</span>
+      <div class="summary-row" id="today-left-row">
+        <span class="summary-label" id="today-left-label">목표까지 남은 걸음</span>
         <span class="summary-number" id="today-left">10,000보</span>
       </div>
     </section>
@@ -579,6 +585,39 @@
         return -1;
       }
 
+      /* ---------- 오늘 요약 ---------- */
+      var DAILY_GOAL = 10000;
+      var todayTotalEl = document.getElementById('today-total');
+      var todayLeftLabel = document.getElementById('today-left-label');
+      var todayLeftEl = document.getElementById('today-left');
+
+      function dayTotal(date) {
+        var sum = 0;
+        data.steps.forEach(function (s) {
+          if (s.date === date) {
+            sum += Number(s.count) || 0;
+          }
+        });
+        return sum;
+      }
+
+      function renderToday() {
+        var total = dayTotal(localDateString(new Date()));
+        var left = DAILY_GOAL - total;
+        todayTotalEl.textContent = withCommas(total) + '보';
+        if (left <= 0) {
+          todayLeftLabel.textContent = '';
+          todayLeftLabel.hidden = true;
+          todayLeftEl.textContent = '오늘 목표 달성!';
+          todayLeftEl.className = 'goal-done';
+        } else {
+          todayLeftLabel.textContent = '목표까지 남은 걸음';
+          todayLeftLabel.hidden = false;
+          todayLeftEl.textContent = withCommas(left) + '보';
+          todayLeftEl.className = 'summary-number';
+        }
+      }
+
       function writeStep(record) {
         var before = data.steps.slice();
         var index = findStep(record.date, record.slot);
@@ -592,6 +631,7 @@
           showMessage(saveMessage, SAVE_FAIL_TEXT, 'error');
           return;
         }
+        renderToday();
         countInput.value = '';
         memoInput.value = '';
         showMessage(saveMessage, '저장했어요', 'ok');
@@ -678,6 +718,14 @@
 
       /* ---------- 처음 화면 ---------- */
       dateInput.value = localDateString(new Date());
+      renderToday();
+
+      /* 화면을 켜 둔 채 날짜가 바뀌어도 '오늘'이 맞게 보이도록 다시 계산 */
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+          renderToday();
+        }
+      });
     })();
   </script>
 </body>
