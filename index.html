@@ -23,6 +23,8 @@
       font-size: 20px;
       line-height: 1.5;
       overflow-x: hidden;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
     }
 
     main {
@@ -155,11 +157,78 @@
       gap: 12px;
     }
 
+    .slot-buttons button[aria-pressed="true"] {
+      background: #1f4e79;
+      color: #ffffff;
+    }
+
     .message {
       min-height: 0;
       margin-top: 8px;
       font-size: 20px;
       font-weight: 700;
+    }
+
+    .message:empty {
+      margin-top: 0;
+    }
+
+    .message.error {
+      color: #a3001b;
+    }
+
+    .message.ok {
+      color: #1e6b2e;
+    }
+
+    /* 화면 안 확인 창 */
+    .dialog-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 10;
+    }
+
+    .dialog-backdrop[hidden] {
+      display: none;
+    }
+
+    .dialog {
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 24px 18px 18px;
+      width: 100%;
+      max-width: 440px;
+    }
+
+    .dialog-text {
+      margin: 0 0 8px;
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+
+    .dialog-detail {
+      margin: 0 0 20px;
+      font-size: 20px;
+    }
+
+    .dialog-detail:empty {
+      display: none;
+    }
+
+    .dialog-buttons {
+      display: grid;
+      gap: 12px;
+    }
+
+    .dialog-buttons .dialog-yes {
+      background: #1f4e79;
+      color: #ffffff;
     }
 
     .save-button {
@@ -253,15 +322,17 @@
       <div class="field">
         <label class="field-label" for="step-date">날짜</label>
         <input type="date" id="step-date">
+        <div class="message" id="date-message" role="status"></div>
       </div>
 
       <div class="field">
         <span class="field-label" id="slot-label">시간대</span>
         <div class="slot-buttons" role="group" aria-labelledby="slot-label">
-          <button type="button" data-slot="morning">오전</button>
-          <button type="button" data-slot="afternoon">오후</button>
-          <button type="button" data-slot="night">밤</button>
+          <button type="button" data-slot="morning" aria-pressed="false">오전</button>
+          <button type="button" data-slot="afternoon" aria-pressed="false">오후</button>
+          <button type="button" data-slot="night" aria-pressed="false">밤</button>
         </div>
+        <div class="message" id="slot-message" role="status"></div>
       </div>
 
       <div class="field">
@@ -276,6 +347,7 @@
       </div>
 
       <button type="button" class="save-button" id="save-button">저장</button>
+      <div class="message" id="save-message" role="status"></div>
     </section>
 
     <!-- 6. 이번 주 요약 표 -->
@@ -286,22 +358,21 @@
           <tr>
             <th scope="col">요일</th>
             <th scope="col">걸음</th>
-            <th scope="col">혈압약</th>
-            <th scope="col">영양제</th>
+            <th scope="col">약</th>
           </tr>
         </thead>
         <tbody id="week-body">
-          <tr><td>월</td><td class="steps-cell">-</td><td></td><td></td></tr>
-          <tr><td>화</td><td class="steps-cell">-</td><td></td><td></td></tr>
-          <tr><td>수</td><td class="steps-cell">-</td><td></td><td></td></tr>
-          <tr><td>목</td><td class="steps-cell">-</td><td></td><td></td></tr>
-          <tr><td>금</td><td class="steps-cell">-</td><td></td><td></td></tr>
-          <tr><td>토</td><td class="steps-cell">-</td><td></td><td></td></tr>
-          <tr><td>일</td><td class="steps-cell">-</td><td></td><td></td></tr>
+          <tr><td>월</td><td class="steps-cell">-</td><td></td></tr>
+          <tr><td>화</td><td class="steps-cell">-</td><td></td></tr>
+          <tr><td>수</td><td class="steps-cell">-</td><td></td></tr>
+          <tr><td>목</td><td class="steps-cell">-</td><td></td></tr>
+          <tr><td>금</td><td class="steps-cell">-</td><td></td></tr>
+          <tr><td>토</td><td class="steps-cell">-</td><td></td></tr>
+          <tr><td>일</td><td class="steps-cell">-</td><td></td></tr>
         </tbody>
         <tfoot>
-          <tr><td>합계</td><td class="steps-cell" id="week-total">0보</td><td colspan="2"></td></tr>
-          <tr><td>평균</td><td colspan="3" id="week-average">아직 기록이 없어요</td></tr>
+          <tr><td>합계</td><td class="steps-cell" id="week-total">0보</td><td></td></tr>
+          <tr><td>평균</td><td colspan="2" id="week-average">아직 기록이 없어요</td></tr>
         </tfoot>
       </table>
     </section>
@@ -319,5 +390,295 @@
       휴대폰 인터넷 기록을 지우면 수첩 기록도 사라질 수 있어요.
     </footer>
   </main>
+
+  <!-- 화면 안 확인 창 (브라우저 기본 창 대신 사용) -->
+  <div class="dialog-backdrop" id="dialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-text">
+      <p class="dialog-text" id="dialog-text"></p>
+      <p class="dialog-detail" id="dialog-detail"></p>
+      <div class="dialog-buttons">
+        <button type="button" class="dialog-yes" id="dialog-yes"></button>
+        <button type="button" id="dialog-no"></button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORAGE_KEY = 'walkingNote.v1';
+      var SLOT_NAMES = { morning: '오전', afternoon: '오후', night: '밤' };
+      var BIG_STEPS = 50000;
+      var SAVE_FAIL_TEXT = '기록을 저장하지 못했어요. 브라우저 설정을 확인해 주세요';
+
+      var dateInput = document.getElementById('step-date');
+      var countInput = document.getElementById('step-count');
+      var memoInput = document.getElementById('step-memo');
+      var saveButton = document.getElementById('save-button');
+      var slotButtons = document.querySelectorAll('.slot-buttons button');
+      var dateMessage = document.getElementById('date-message');
+      var slotMessage = document.getElementById('slot-message');
+      var stepMessage = document.getElementById('step-message');
+      var saveMessage = document.getElementById('save-message');
+
+      var selectedSlot = null;
+      var savedTimer = null;
+
+      /* ---------- 날짜 (휴대폰의 현지 날짜) ---------- */
+      function pad2(n) {
+        return (n < 10 ? '0' : '') + n;
+      }
+
+      function localDateString(d) {
+        return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      }
+
+      /* ---------- 숫자 보기 좋게 (10,000) ---------- */
+      function withCommas(n) {
+        return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      }
+
+      /* ---------- 저장소 읽기·쓰기 ---------- */
+      var loadFailed = false;
+
+      function emptyData() {
+        return { steps: [], meds: [] };
+      }
+
+      function loadData() {
+        try {
+          var raw = window.localStorage.getItem(STORAGE_KEY);
+          if (raw === null) {
+            return emptyData();
+          }
+          var parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object') {
+            throw new Error('bad data');
+          }
+          return {
+            steps: Array.isArray(parsed.steps) ? parsed.steps : [],
+            meds: Array.isArray(parsed.meds) ? parsed.meds : []
+          };
+        } catch (e) {
+          loadFailed = true;
+          return emptyData();
+        }
+      }
+
+      function saveData(data) {
+        if (loadFailed) {
+          return false;
+        }
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      var data = loadData();
+
+      /* ---------- 안내 글 ---------- */
+      function showMessage(el, text, kind) {
+        el.textContent = text;
+        el.className = 'message' + (kind ? ' ' + kind : '');
+      }
+
+      function clearMessages() {
+        [dateMessage, slotMessage, stepMessage, saveMessage].forEach(function (el) {
+          showMessage(el, '', '');
+        });
+        if (savedTimer) {
+          clearTimeout(savedTimer);
+          savedTimer = null;
+        }
+      }
+
+      /* ---------- 화면 안 확인 창 ---------- */
+      var dialog = document.getElementById('dialog');
+      var dialogText = document.getElementById('dialog-text');
+      var dialogDetail = document.getElementById('dialog-detail');
+      var dialogYes = document.getElementById('dialog-yes');
+      var dialogNo = document.getElementById('dialog-no');
+      var dialogAnswer = null;
+      var dialogReturnFocus = null;
+
+      function askOnScreen(options, onAnswer) {
+        dialogText.textContent = options.text;
+        dialogDetail.textContent = options.detail || '';
+        dialogYes.textContent = options.yes;
+        dialogNo.textContent = options.no;
+        dialogAnswer = onAnswer;
+        dialogReturnFocus = document.activeElement;
+        dialog.hidden = false;
+        dialogYes.focus();
+      }
+
+      function closeDialog(answer) {
+        if (dialog.hidden) {
+          return;
+        }
+        dialog.hidden = true;
+        var cb = dialogAnswer;
+        dialogAnswer = null;
+        if (dialogReturnFocus && dialogReturnFocus.focus) {
+          dialogReturnFocus.focus();
+        }
+        if (cb) {
+          cb(answer);
+        }
+      }
+
+      dialogYes.addEventListener('click', function () { closeDialog(true); });
+      dialogNo.addEventListener('click', function () { closeDialog(false); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !dialog.hidden) {
+          closeDialog(false);
+        }
+      });
+
+      /* ---------- 시간대 버튼 ---------- */
+      function selectSlot(slot) {
+        selectedSlot = slot;
+        Array.prototype.forEach.call(slotButtons, function (btn) {
+          btn.setAttribute('aria-pressed', btn.getAttribute('data-slot') === slot ? 'true' : 'false');
+        });
+        showMessage(slotMessage, '', '');
+      }
+
+      Array.prototype.forEach.call(slotButtons, function (btn) {
+        btn.addEventListener('click', function () {
+          selectSlot(btn.getAttribute('data-slot'));
+        });
+      });
+
+      /* ---------- 걸음 수 읽기 ---------- */
+      function readCount() {
+        var text = countInput.value.replace(/[,\s]/g, '');
+        if (text === '') {
+          return { error: '걸음 수를 넣어 주세요' };
+        }
+        if (/^-?\d+$/.test(text) && Number(text) <= 0) {
+          return { error: '1 이상 숫자를 넣어 주세요' };
+        }
+        if (!/^\d+$/.test(text)) {
+          return { error: '숫자만 넣어 주세요' };
+        }
+        return { count: Number(text) };
+      }
+
+      /* ---------- 저장 ---------- */
+      function findStep(date, slot) {
+        for (var i = 0; i < data.steps.length; i++) {
+          if (data.steps[i].date === date && data.steps[i].slot === slot) {
+            return i;
+          }
+        }
+        return -1;
+      }
+
+      function writeStep(record) {
+        var before = data.steps.slice();
+        var index = findStep(record.date, record.slot);
+        if (index >= 0) {
+          data.steps[index] = record;
+        } else {
+          data.steps.push(record);
+        }
+        if (!saveData(data)) {
+          data.steps = before;
+          showMessage(saveMessage, SAVE_FAIL_TEXT, 'error');
+          return;
+        }
+        countInput.value = '';
+        memoInput.value = '';
+        showMessage(saveMessage, '저장했어요', 'ok');
+        savedTimer = setTimeout(function () {
+          showMessage(saveMessage, '', '');
+          savedTimer = null;
+        }, 3000);
+      }
+
+      function confirmReplaceThenWrite(record) {
+        var index = findStep(record.date, record.slot);
+        if (index < 0) {
+          writeStep(record);
+          return;
+        }
+        var old = data.steps[index];
+        askOnScreen({
+          text: '이미 적은 ' + SLOT_NAMES[record.slot] + ' 기록을 바꿀까요?',
+          detail: '지금 기록: ' + withCommas(old.count) + '보 → 새 기록: ' + withCommas(record.count) + '보',
+          yes: '바꿀게요',
+          no: '그만둘게요'
+        }, function (yes) {
+          if (yes) {
+            writeStep(record);
+          }
+        });
+      }
+
+      saveButton.addEventListener('click', function () {
+        clearMessages();
+        var ok = true;
+        var firstProblem = null;
+
+        var date = dateInput.value;
+        if (!date) {
+          showMessage(dateMessage, '날짜를 골라 주세요', 'error');
+          ok = false;
+          firstProblem = firstProblem || dateInput;
+        }
+
+        if (!selectedSlot) {
+          showMessage(slotMessage, '오전, 오후, 밤 중에 하나를 눌러 주세요', 'error');
+          ok = false;
+          firstProblem = firstProblem || slotButtons[0];
+        }
+
+        var result = readCount();
+        if (result.error) {
+          showMessage(stepMessage, result.error, 'error');
+          ok = false;
+          firstProblem = firstProblem || countInput;
+        }
+
+        if (!ok) {
+          firstProblem.focus();
+          return;
+        }
+
+        var record = {
+          date: date,
+          slot: selectedSlot,
+          count: result.count,
+          memo: memoInput.value.trim().slice(0, 20)
+        };
+
+        if (record.count > BIG_STEPS) {
+          askOnScreen({
+            text: withCommas(record.count) + '보가 맞나요?',
+            detail: '',
+            yes: '맞아요',
+            no: '다시 적을게요'
+          }, function (yes) {
+            if (yes) {
+              confirmReplaceThenWrite(record);
+            } else {
+              countInput.focus();
+            }
+          });
+          return;
+        }
+
+        confirmReplaceThenWrite(record);
+      });
+
+      /* ---------- 처음 화면 ---------- */
+      dateInput.value = localDateString(new Date());
+    })();
+  </script>
 </body>
 </html>
