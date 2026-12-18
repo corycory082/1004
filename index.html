@@ -260,6 +260,38 @@
       gap: 12px;
     }
 
+    /* 하루 목표 */
+    .goal-row {
+      align-items: center;
+    }
+
+    .goal-change {
+      width: 100%;
+      margin-top: 8px;
+    }
+
+    .goal-options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .goal-options button {
+      font-size: 21px;
+      padding: 8px 4px;
+      white-space: nowrap;
+    }
+
+    .goal-options button[aria-pressed="true"] {
+      background: #1f4e79;
+      color: #ffffff;
+    }
+
+    .goal-options button[aria-pressed="true"]::before {
+      content: "✓ ";
+    }
+
     .dialog-buttons .dialog-yes {
       background: #1f4e79;
       color: #ffffff;
@@ -440,6 +472,12 @@
         <span class="summary-label" id="today-left-label">목표까지 남은 걸음</span>
         <span class="summary-number" id="today-left">10,000보</span>
       </div>
+      <div class="summary-row goal-row">
+        <span class="summary-label">하루 목표</span>
+        <span class="summary-label" id="goal-value"><strong>10,000보</strong></span>
+      </div>
+      <button type="button" class="goal-change" id="goal-change">목표 바꾸기</button>
+      <div class="message" id="goal-message" role="status"></div>
     </section>
 
     <!-- 3. 약 체크 -->
@@ -556,6 +594,17 @@
     </div>
   </div>
 
+  <!-- 하루 목표 고르는 창 -->
+  <div class="dialog-backdrop" id="goal-dialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="goal-dialog-text">
+      <p class="dialog-text" id="goal-dialog-text">하루 목표를 골라 주세요</p>
+      <div class="goal-options" id="goal-options"></div>
+      <div class="dialog-buttons">
+        <button type="button" id="goal-dialog-cancel">그만둘게요</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     (function () {
       'use strict';
@@ -595,8 +644,16 @@
       /* ---------- 저장소 읽기·쓰기 ---------- */
       var loadFailed = false;
 
+      /* 하루 목표로 고를 수 있는 걸음 수 */
+      var GOAL_OPTIONS = [5000, 6000, 7000, 8000, 9000, 10000, 12000];
+      var DEFAULT_GOAL = 10000;
+
+      function validGoal(n) {
+        return GOAL_OPTIONS.indexOf(n) >= 0;
+      }
+
       function emptyData() {
-        return { steps: [], meds: [] };
+        return { steps: [], meds: [], settings: { dailyGoal: DEFAULT_GOAL } };
       }
 
       function loadData() {
@@ -611,7 +668,10 @@
           }
           return {
             steps: Array.isArray(parsed.steps) ? parsed.steps : [],
-            meds: Array.isArray(parsed.meds) ? parsed.meds : []
+            meds: Array.isArray(parsed.meds) ? parsed.meds : [],
+            settings: {
+              dailyGoal: parsed.settings && validGoal(parsed.settings.dailyGoal) ? parsed.settings.dailyGoal : DEFAULT_GOAL
+            }
           };
         } catch (e) {
           loadFailed = true;
@@ -763,7 +823,9 @@
       }
 
       /* ---------- 오늘 요약 ---------- */
-      var DAILY_GOAL = 10000;
+      function dailyGoal() {
+        return data.settings.dailyGoal;
+      }
       var todayTotalEl = document.getElementById('today-total');
       var todayLeftLabel = document.getElementById('today-left-label');
       var todayLeftEl = document.getElementById('today-left');
@@ -780,7 +842,7 @@
 
       function renderToday() {
         var total = dayTotal(localDateString(new Date()));
-        var left = DAILY_GOAL - total;
+        var left = dailyGoal() - total;
         todayTotalEl.textContent = withCommas(total) + '보';
         if (left <= 0) {
           todayLeftLabel.textContent = '';
@@ -906,6 +968,77 @@
         }
 
         confirmReplaceThenWrite(record);
+      });
+
+      /* ---------- 하루 목표 바꾸기 ---------- */
+      var goalValue = document.getElementById('goal-value');
+      var goalChange = document.getElementById('goal-change');
+      var goalMessage = document.getElementById('goal-message');
+      var goalDialog = document.getElementById('goal-dialog');
+      var goalOptions = document.getElementById('goal-options');
+      var goalCancel = document.getElementById('goal-dialog-cancel');
+      var goalTimer = null;
+
+      function renderGoal() {
+        goalValue.textContent = '';
+        var strong = document.createElement('strong');
+        strong.textContent = withCommas(dailyGoal()) + '보';
+        goalValue.appendChild(strong);
+      }
+
+      function closeGoalDialog() {
+        goalDialog.hidden = true;
+        goalChange.focus();
+      }
+
+      function chooseGoal(n) {
+        closeGoalDialog();
+        if (n === dailyGoal()) {
+          return;
+        }
+        var before = dailyGoal();
+        data.settings.dailyGoal = n;
+        if (!saveData(data)) {
+          data.settings.dailyGoal = before;
+          showMessage(goalMessage, SAVE_FAIL_TEXT, 'error');
+          return;
+        }
+        renderGoal();
+        renderToday();
+        showMessage(goalMessage, '하루 목표를 ' + withCommas(n) + '보로 바꿨어요', 'ok');
+        if (goalTimer) {
+          clearTimeout(goalTimer);
+        }
+        goalTimer = setTimeout(function () {
+          showMessage(goalMessage, '', '');
+          goalTimer = null;
+        }, 3000);
+      }
+
+      goalChange.addEventListener('click', function () {
+        showMessage(goalMessage, '', '');
+        goalOptions.textContent = '';
+        var current = null;
+        GOAL_OPTIONS.forEach(function (n) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = withCommas(n) + '보';
+          btn.setAttribute('aria-pressed', n === dailyGoal() ? 'true' : 'false');
+          btn.addEventListener('click', function () { chooseGoal(n); });
+          goalOptions.appendChild(btn);
+          if (n === dailyGoal()) {
+            current = btn;
+          }
+        });
+        goalDialog.hidden = false;
+        (current || goalCancel).focus();
+      });
+
+      goalCancel.addEventListener('click', closeGoalDialog);
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !goalDialog.hidden) {
+          closeGoalDialog();
+        }
       });
 
       /* ---------- 약 체크 ---------- */
@@ -1281,7 +1414,8 @@
           version: 1,
           savedAt: localDateString(now) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()),
           steps: data.steps,
-          meds: data.meds
+          meds: data.meds,
+          settings: { dailyGoal: dailyGoal() }
         }, null, 2);
       }
 
@@ -1374,12 +1508,17 @@
           }
           meds.push({ date: m.date, type: m.type, time: m.time });
         }
-        return { steps: steps, meds: meds };
+        var goal = parsed.settings && validGoal(parsed.settings.dailyGoal) ? parsed.settings.dailyGoal : null;
+        return { steps: steps, meds: meds, goal: goal };
       }
 
       function mergeBackup(found) {
         var beforeSteps = data.steps.slice();
         var beforeMeds = data.meds.slice();
+        var beforeGoal = dailyGoal();
+        if (found.goal !== null) {
+          data.settings.dailyGoal = found.goal;
+        }
         found.steps.forEach(function (rec) {
           var i = findStep(rec.date, rec.slot);
           if (i >= 0) {
@@ -1399,12 +1538,14 @@
         if (!saveData(data)) {
           data.steps = beforeSteps;
           data.meds = beforeMeds;
+          data.settings.dailyGoal = beforeGoal;
           showMessage(backupMessage, SAVE_FAIL_TEXT, 'error');
           return;
         }
         if (editing !== null) {
           stopEditing(true);
         }
+        renderGoal();
         renderToday();
         renderMeds();
         renderWeek();
@@ -1447,7 +1588,8 @@
           }
           askOnScreen({
             text: '파일의 기록을 불러올까요?',
-            detail: '걸음 기록 ' + found.steps.length + '개, 약 기록 ' + found.meds.length + '개가 있어요. 지금 기록은 지워지지 않고, 같은 날짜·시간대는 파일 쪽 숫자로 바뀌어요.',
+            detail: '걸음 기록 ' + found.steps.length + '개, 약 기록 ' + found.meds.length + '개가 있어요. 지금 기록은 지워지지 않고, 같은 날짜·시간대는 파일 쪽 숫자로 바뀌어요.' +
+              (found.goal !== null && found.goal !== dailyGoal() ? ' 하루 목표도 ' + withCommas(found.goal) + '보로 바뀌어요.' : ''),
             yes: '불러올게요',
             no: '그만둘게요'
           }, function (yes) {
@@ -1463,6 +1605,7 @@
 
       /* ---------- 처음 화면 ---------- */
       dateInput.value = localDateString(new Date());
+      renderGoal();
       renderToday();
       renderMeds();
       renderWeek();
