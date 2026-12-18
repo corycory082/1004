@@ -462,6 +462,64 @@
       width: 100%;
     }
 
+    /* 용돈 기록 */
+    .money-number {
+      font-size: 26px;
+      font-weight: 700;
+    }
+
+    .money-minus {
+      color: #a3001b;
+    }
+
+    h3 {
+      margin: 22px 0 12px;
+      font-size: 22px;
+      line-height: 1.3;
+    }
+
+    .money-cats {
+      margin-top: 8px;
+    }
+
+    .money-cats p {
+      margin: 0;
+    }
+
+    .kind-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .kind-buttons button[aria-pressed="true"],
+    .cat-buttons button[aria-pressed="true"] {
+      background: #1f4e79;
+      color: #ffffff;
+    }
+
+    .cat-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .cat-buttons button:last-child {
+      grid-column: 1 / -1;
+    }
+
+    .money-field[hidden] {
+      display: none;
+    }
+
+    .money-kind-in {
+      color: #1e6b2e;
+    }
+
+    .money-kind-out {
+      color: #a3001b;
+    }
+
     /* 기록 보관 (파일로 저장하기, 파일에서 불러오기) */
     .backup-note {
       margin: 0 0 14px;
@@ -621,6 +679,81 @@
     </section>
 
     <!-- 8. 맨 아래 안내 -->
+    <!-- 용돈 기록 -->
+    <section aria-labelledby="money-heading">
+      <h2 id="money-heading">용돈 기록</h2>
+      <p class="month-title" id="money-month-title" aria-live="polite"></p>
+      <div class="month-nav">
+        <button type="button" id="money-prev">◀ 지난달</button>
+        <button type="button" id="money-next">다음달 ▶</button>
+      </div>
+
+      <div class="summary-row">
+        <span class="summary-label">들어온 돈</span>
+        <span class="money-number" id="money-in">0원</span>
+      </div>
+      <div class="summary-row">
+        <span class="summary-label">쓴 돈</span>
+        <span class="money-number" id="money-out">0원</span>
+      </div>
+      <div class="summary-row">
+        <span class="summary-label">남은 돈</span>
+        <span class="money-number" id="money-left">0원</span>
+      </div>
+      <div class="money-cats" id="money-cats"></div>
+
+      <h3>용돈 적기</h3>
+
+      <div class="edit-banner" id="money-edit-banner" hidden>
+        <p id="money-edit-text"></p>
+        <button type="button" id="money-edit-cancel">그만 고치기</button>
+      </div>
+
+      <div class="field">
+        <span class="field-label" id="money-kind-label">무엇을 적을까요?</span>
+        <div class="kind-buttons" role="group" aria-labelledby="money-kind-label">
+          <button type="button" data-kind="out" aria-pressed="true">쓴 돈</button>
+          <button type="button" data-kind="in" aria-pressed="false">들어온 돈</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="money-date">날짜</label>
+        <input type="date" id="money-date">
+        <div class="message" id="money-date-message" role="status"></div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="money-amount">금액 (원)</label>
+        <input type="text" id="money-amount" inputmode="numeric" autocomplete="off" placeholder="예: 5,000">
+        <div class="message" id="money-amount-message" role="status"></div>
+      </div>
+
+      <div class="field money-field" id="money-cat-field">
+        <span class="field-label" id="money-cat-label">어디에 썼나요?</span>
+        <div class="cat-buttons" role="group" aria-labelledby="money-cat-label">
+          <button type="button" data-cat="food" aria-pressed="false">식비</button>
+          <button type="button" data-cat="transport" aria-pressed="false">교통</button>
+          <button type="button" data-cat="medical" aria-pressed="false">병원·약</button>
+          <button type="button" data-cat="event" aria-pressed="false">경조사</button>
+          <button type="button" data-cat="etc" aria-pressed="false">기타</button>
+        </div>
+        <div class="message" id="money-cat-message" role="status"></div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="money-memo">메모 <span class="field-note">(안 써도 돼요)</span></label>
+        <input type="text" id="money-memo" maxlength="20" autocomplete="off" placeholder="예: 시장 반찬">
+      </div>
+
+      <button type="button" class="save-button" id="money-save">용돈 저장</button>
+      <div class="message" id="money-save-message" role="status"></div>
+
+      <h3 id="money-list-title">이 달 용돈 기록</h3>
+      <div id="money-list"></div>
+      <div class="message" id="money-list-message" role="status"></div>
+    </section>
+
     <!-- 기록 보관 -->
     <section aria-labelledby="backup-title">
       <h2 id="backup-title">기록 보관</h2>
@@ -709,7 +842,7 @@
       }
 
       function emptyData() {
-        return { steps: [], meds: [], settings: { dailyGoal: DEFAULT_GOAL } };
+        return { steps: [], meds: [], money: [], settings: { dailyGoal: DEFAULT_GOAL } };
       }
 
       function loadData() {
@@ -725,6 +858,7 @@
           return {
             steps: Array.isArray(parsed.steps) ? parsed.steps : [],
             meds: Array.isArray(parsed.meds) ? parsed.meds : [],
+            money: Array.isArray(parsed.money) ? parsed.money : [],
             settings: {
               dailyGoal: parsed.settings && validGoal(parsed.settings.dailyGoal) ? parsed.settings.dailyGoal : DEFAULT_GOAL
             }
@@ -1564,6 +1698,418 @@
         });
       }
 
+      /* ---------- 용돈 기록 ---------- */
+      var MONEY_KINDS = { out: '쓴 돈', 'in': '들어온 돈' };
+      var MONEY_CATS = { food: '식비', transport: '교통', medical: '병원·약', event: '경조사', etc: '기타' };
+      var MONEY_CAT_ORDER = ['food', 'transport', 'medical', 'event', 'etc'];
+      var BIG_MONEY = 1000000;
+
+      var moneyMonthTitle = document.getElementById('money-month-title');
+      var moneyPrev = document.getElementById('money-prev');
+      var moneyNext = document.getElementById('money-next');
+      var moneyInEl = document.getElementById('money-in');
+      var moneyOutEl = document.getElementById('money-out');
+      var moneyLeftEl = document.getElementById('money-left');
+      var moneyCats = document.getElementById('money-cats');
+      var moneyEditBanner = document.getElementById('money-edit-banner');
+      var moneyEditText = document.getElementById('money-edit-text');
+      var moneyEditCancel = document.getElementById('money-edit-cancel');
+      var kindButtons = document.querySelectorAll('.kind-buttons button');
+      var catButtons = document.querySelectorAll('.cat-buttons button');
+      var moneyCatField = document.getElementById('money-cat-field');
+      var moneyDate = document.getElementById('money-date');
+      var moneyAmount = document.getElementById('money-amount');
+      var moneyMemo = document.getElementById('money-memo');
+      var moneySave = document.getElementById('money-save');
+      var moneyDateMessage = document.getElementById('money-date-message');
+      var moneyAmountMessage = document.getElementById('money-amount-message');
+      var moneyCatMessage = document.getElementById('money-cat-message');
+      var moneySaveMessage = document.getElementById('money-save-message');
+      var moneyListTitle = document.getElementById('money-list-title');
+      var moneyList = document.getElementById('money-list');
+      var moneyListMessage = document.getElementById('money-list-message');
+
+      var moneyKind = 'out';
+      var moneyCat = null;
+      var moneyEditing = null; /* 고치는 중인 용돈 기록의 id */
+      var moneyTimer = null;
+      var moneyViewYear = new Date().getFullYear();
+      var moneyViewMonth = new Date().getMonth();
+
+      /* 메모 20자 (한글 조합 중에 넘어가도 끝나면 20자로) */
+      (function () {
+        var composing = false;
+        function trim() {
+          if (moneyMemo.value.length > MEMO_MAX) {
+            moneyMemo.value = moneyMemo.value.slice(0, MEMO_MAX);
+          }
+        }
+        moneyMemo.addEventListener('compositionstart', function () { composing = true; });
+        moneyMemo.addEventListener('compositionend', function () { composing = false; trim(); });
+        moneyMemo.addEventListener('input', function () { if (!composing) { trim(); } });
+      })();
+
+      function newMoneyId() {
+        return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      }
+
+      function findMoney(id) {
+        for (var i = 0; i < data.money.length; i++) {
+          if (data.money[i].id === id) {
+            return i;
+          }
+        }
+        return -1;
+      }
+
+      function won(n) {
+        return withCommas(n) + '원';
+      }
+
+      function selectKind(kind) {
+        moneyKind = kind;
+        Array.prototype.forEach.call(kindButtons, function (btn) {
+          btn.setAttribute('aria-pressed', btn.getAttribute('data-kind') === kind ? 'true' : 'false');
+        });
+        moneyCatField.hidden = kind !== 'out';
+        showMessage(moneyCatMessage, '', '');
+      }
+
+      function selectCat(cat) {
+        moneyCat = cat;
+        Array.prototype.forEach.call(catButtons, function (btn) {
+          btn.setAttribute('aria-pressed', btn.getAttribute('data-cat') === cat ? 'true' : 'false');
+        });
+        showMessage(moneyCatMessage, '', '');
+      }
+
+      Array.prototype.forEach.call(kindButtons, function (btn) {
+        btn.addEventListener('click', function () { selectKind(btn.getAttribute('data-kind')); });
+      });
+      Array.prototype.forEach.call(catButtons, function (btn) {
+        btn.addEventListener('click', function () { selectCat(btn.getAttribute('data-cat')); });
+      });
+
+      function clearMoneyMessages() {
+        [moneyDateMessage, moneyAmountMessage, moneyCatMessage, moneySaveMessage, moneyListMessage].forEach(function (el) {
+          showMessage(el, '', '');
+        });
+        if (moneyTimer) {
+          clearTimeout(moneyTimer);
+          moneyTimer = null;
+        }
+      }
+
+      function readAmount() {
+        var text = moneyAmount.value.replace(/[,\s원]/g, '');
+        if (text === '') {
+          return { error: '금액을 넣어 주세요' };
+        }
+        if (/^-?\d+$/.test(text) && Number(text) <= 0) {
+          return { error: '1 이상 숫자를 넣어 주세요' };
+        }
+        if (!/^\d+$/.test(text)) {
+          return { error: '숫자만 넣어 주세요' };
+        }
+        return { amount: Number(text) };
+      }
+
+      function moneyTitle(rec) {
+        return dateLabel(rec.date) + ' · ' + MONEY_KINDS[rec.kind] + (rec.kind === 'out' ? ' · ' + MONEY_CATS[rec.category] : '');
+      }
+
+      /* ----- 이 달 요약과 목록 ----- */
+      function renderMoney() {
+        var prefix = monthPrefix(moneyViewYear, moneyViewMonth);
+        moneyMonthTitle.textContent = moneyViewYear + '년 ' + (moneyViewMonth + 1) + '월';
+        moneyNext.disabled = isCurrentOrLater(moneyViewYear, moneyViewMonth);
+
+        var inSum = 0;
+        var outSum = 0;
+        var byCat = {};
+        var items = [];
+        data.money.forEach(function (rec, index) {
+          if (String(rec.date).indexOf(prefix) !== 0) {
+            return;
+          }
+          items.push({ rec: rec, index: index });
+          if (rec.kind === 'in') {
+            inSum += rec.amount;
+          } else {
+            outSum += rec.amount;
+            byCat[rec.category] = (byCat[rec.category] || 0) + rec.amount;
+          }
+        });
+
+        moneyInEl.textContent = won(inSum);
+        moneyOutEl.textContent = won(outSum);
+        var left = inSum - outSum;
+        moneyLeftEl.textContent = won(left);
+        moneyLeftEl.className = 'money-number' + (left < 0 ? ' money-minus' : '');
+
+        moneyCats.textContent = '';
+        if (outSum > 0) {
+          var head = document.createElement('p');
+          head.className = 'field-label';
+          head.textContent = '쓴 곳별';
+          moneyCats.appendChild(head);
+          MONEY_CAT_ORDER.forEach(function (cat) {
+            if (!byCat[cat]) {
+              return;
+            }
+            var row = document.createElement('div');
+            row.className = 'summary-row';
+            var name = document.createElement('span');
+            name.className = 'summary-label';
+            name.textContent = MONEY_CATS[cat];
+            var sum = document.createElement('span');
+            sum.className = 'summary-label';
+            sum.textContent = won(byCat[cat]);
+            row.appendChild(name);
+            row.appendChild(sum);
+            moneyCats.appendChild(row);
+          });
+        }
+
+        moneyListTitle.textContent = (moneyViewMonth + 1) + '월 용돈 기록';
+        items.sort(function (a, b) {
+          if (a.rec.date !== b.rec.date) {
+            return a.rec.date < b.rec.date ? 1 : -1;
+          }
+          return b.index - a.index;
+        });
+        moneyList.textContent = '';
+        if (items.length === 0) {
+          var empty = document.createElement('p');
+          empty.className = 'empty-note';
+          empty.textContent = '이 달에는 용돈 기록이 없어요.';
+          moneyList.appendChild(empty);
+          return;
+        }
+        items.forEach(function (it) {
+          var rec = it.rec;
+          var item = document.createElement('div');
+          item.className = 'record';
+
+          var title = document.createElement('div');
+          title.className = 'record-title';
+          title.textContent = moneyTitle(rec);
+          item.appendChild(title);
+
+          var amount = document.createElement('div');
+          amount.className = 'record-count ' + (rec.kind === 'in' ? 'money-kind-in' : 'money-kind-out');
+          amount.textContent = (rec.kind === 'in' ? '+ ' : '- ') + won(rec.amount);
+          item.appendChild(amount);
+
+          if (rec.memo) {
+            var memo = document.createElement('div');
+            memo.className = 'record-memo';
+            memo.textContent = '메모: ' + rec.memo;
+            item.appendChild(memo);
+          }
+
+          var buttons = document.createElement('div');
+          buttons.className = 'record-buttons';
+          var editButton = document.createElement('button');
+          editButton.type = 'button';
+          editButton.textContent = '고치기';
+          editButton.setAttribute('aria-label', moneyTitle(rec) + ' ' + won(rec.amount) + ' 고치기');
+          editButton.addEventListener('click', function () { startMoneyEdit(rec.id); });
+          var deleteButton = document.createElement('button');
+          deleteButton.type = 'button';
+          deleteButton.className = 'delete-button';
+          deleteButton.textContent = '지우기';
+          deleteButton.setAttribute('aria-label', moneyTitle(rec) + ' ' + won(rec.amount) + ' 지우기');
+          deleteButton.addEventListener('click', function () { deleteMoney(rec.id); });
+          buttons.appendChild(editButton);
+          buttons.appendChild(deleteButton);
+          item.appendChild(buttons);
+          moneyList.appendChild(item);
+        });
+      }
+
+      moneyPrev.addEventListener('click', function () {
+        moneyViewMonth -= 1;
+        if (moneyViewMonth < 0) {
+          moneyViewMonth = 11;
+          moneyViewYear -= 1;
+        }
+        renderMoney();
+      });
+
+      moneyNext.addEventListener('click', function () {
+        if (isCurrentOrLater(moneyViewYear, moneyViewMonth)) {
+          return;
+        }
+        moneyViewMonth += 1;
+        if (moneyViewMonth > 11) {
+          moneyViewMonth = 0;
+          moneyViewYear += 1;
+        }
+        renderMoney();
+      });
+
+      /* ----- 고치기 ----- */
+      function startMoneyEdit(id) {
+        var i = findMoney(id);
+        if (i < 0) {
+          return;
+        }
+        var rec = data.money[i];
+        clearMoneyMessages();
+        moneyEditing = id;
+        selectKind(rec.kind);
+        selectCat(rec.kind === 'out' ? rec.category : null);
+        moneyDate.value = rec.date;
+        moneyAmount.value = withCommas(rec.amount);
+        moneyMemo.value = rec.memo || '';
+        moneyEditText.textContent = moneyTitle(rec) + ' ' + won(rec.amount) + ' 기록을 고치는 중이에요. 고친 뒤 [용돈 저장]을 눌러 주세요.';
+        moneyEditBanner.hidden = false;
+        moneyEditBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        moneyAmount.focus({ preventScroll: true });
+      }
+
+      function stopMoneyEdit(resetForm) {
+        moneyEditing = null;
+        moneyEditBanner.hidden = true;
+        moneyEditText.textContent = '';
+        if (resetForm) {
+          clearMoneyMessages();
+          moneyDate.value = localDateString(new Date());
+          moneyAmount.value = '';
+          moneyMemo.value = '';
+          selectCat(null);
+        }
+      }
+
+      moneyEditCancel.addEventListener('click', function () {
+        stopMoneyEdit(true);
+        moneyAmount.focus();
+      });
+
+      /* ----- 지우기 ----- */
+      function deleteMoney(id) {
+        var i = findMoney(id);
+        if (i < 0) {
+          return;
+        }
+        var rec = data.money[i];
+        showMessage(moneyListMessage, '', '');
+        askOnScreen({
+          text: '정말 지울까요?',
+          detail: moneyTitle(rec) + ' ' + won(rec.amount),
+          yes: '지울게요',
+          no: '그만둘게요'
+        }, function (yes) {
+          if (!yes) {
+            return;
+          }
+          var before = data.money.slice();
+          var j = findMoney(id);
+          if (j < 0) {
+            return;
+          }
+          data.money.splice(j, 1);
+          if (!saveData(data)) {
+            data.money = before;
+            showMessage(moneyListMessage, SAVE_FAIL_TEXT, 'error');
+            return;
+          }
+          if (moneyEditing === id) {
+            stopMoneyEdit(true);
+          }
+          renderMoney();
+          showMessage(moneyListMessage, '지웠어요', 'ok');
+        });
+      }
+
+      /* ----- 저장 ----- */
+      function writeMoney(record) {
+        var before = data.money.slice();
+        var i = moneyEditing !== null ? findMoney(moneyEditing) : -1;
+        if (i >= 0) {
+          record.id = moneyEditing;
+          data.money[i] = record;
+        } else {
+          record.id = newMoneyId();
+          data.money.push(record);
+        }
+        if (!saveData(data)) {
+          data.money = before;
+          showMessage(moneySaveMessage, SAVE_FAIL_TEXT, 'error');
+          return;
+        }
+        stopMoneyEdit(false);
+        /* 저장한 기록이 있는 달을 보여 줌 */
+        var p = record.date.split('-');
+        moneyViewYear = Number(p[0]);
+        moneyViewMonth = Number(p[1]) - 1;
+        renderMoney();
+        moneyAmount.value = '';
+        moneyMemo.value = '';
+        selectCat(null);
+        showMessage(moneySaveMessage, '저장했어요', 'ok');
+        moneyTimer = setTimeout(function () {
+          showMessage(moneySaveMessage, '', '');
+          moneyTimer = null;
+        }, 3000);
+      }
+
+      moneySave.addEventListener('click', function () {
+        clearMoneyMessages();
+        var ok = true;
+        var firstProblem = null;
+
+        var date = moneyDate.value;
+        if (!date) {
+          showMessage(moneyDateMessage, '날짜를 골라 주세요', 'error');
+          ok = false;
+          firstProblem = firstProblem || moneyDate;
+        }
+        var result = readAmount();
+        if (result.error) {
+          showMessage(moneyAmountMessage, result.error, 'error');
+          ok = false;
+          firstProblem = firstProblem || moneyAmount;
+        }
+        if (moneyKind === 'out' && !moneyCat) {
+          showMessage(moneyCatMessage, '어디에 썼는지 골라 주세요', 'error');
+          ok = false;
+          firstProblem = firstProblem || catButtons[0];
+        }
+        if (!ok) {
+          firstProblem.focus();
+          return;
+        }
+
+        var record = {
+          date: date,
+          kind: moneyKind,
+          amount: result.amount,
+          memo: moneyMemo.value.trim().slice(0, MEMO_MAX)
+        };
+        if (moneyKind === 'out') {
+          record.category = moneyCat;
+        }
+
+        if (record.amount > BIG_MONEY) {
+          askOnScreen({
+            text: won(record.amount) + '이 맞나요?',
+            detail: '',
+            yes: '맞아요',
+            no: '다시 적을게요'
+          }, function (yes) {
+            if (yes) {
+              writeMoney(record);
+            } else {
+              moneyAmount.focus();
+            }
+          });
+          return;
+        }
+        writeMoney(record);
+      });
+
       /* ---------- 기록 보관: 파일로 저장하기, 파일에서 불러오기 ---------- */
       var backupSave = document.getElementById('backup-save');
       var backupLoad = document.getElementById('backup-load');
@@ -1595,6 +2141,7 @@
           savedAt: localDateString(now) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()),
           steps: data.steps,
           meds: data.meds,
+          money: data.money,
           settings: { dailyGoal: dailyGoal() }
         }, null, 2);
       }
@@ -1613,7 +2160,7 @@
 
       backupSave.addEventListener('click', function () {
         showMessage(backupMessage, '', '');
-        if (data.steps.length === 0 && data.meds.length === 0) {
+        if (data.steps.length === 0 && data.meds.length === 0 && data.money.length === 0) {
           showMessage(backupMessage, '아직 저장할 기록이 없어요', 'error');
           return;
         }
@@ -1688,14 +2235,52 @@
           }
           meds.push({ date: m.date, type: m.type, time: m.time });
         }
+        var money = [];
+        if (parsed.money !== undefined) {
+          if (!Array.isArray(parsed.money)) {
+            return null;
+          }
+          for (var k = 0; k < parsed.money.length; k++) {
+            var r = parsed.money[k];
+            if (!r || typeof r.id !== 'string' || r.id === '' || r.id.length > 40 || !validDate(r.date) ||
+                !MONEY_KINDS.hasOwnProperty(r.kind) ||
+                typeof r.amount !== 'number' || !Number.isInteger(r.amount) || r.amount < 1 ||
+                (r.kind === 'out' && !MONEY_CATS.hasOwnProperty(r.category)) ||
+                (r.memo !== undefined && typeof r.memo !== 'string')) {
+              return null;
+            }
+            var clean = { id: r.id, date: r.date, kind: r.kind, amount: r.amount, memo: (r.memo || '').slice(0, MEMO_MAX) };
+            if (r.kind === 'out') {
+              clean.category = r.category;
+            }
+            money.push(clean);
+          }
+        }
         var goal = parsed.settings && validGoal(parsed.settings.dailyGoal) ? parsed.settings.dailyGoal : null;
-        return { steps: steps, meds: meds, goal: goal };
+        return { steps: steps, meds: meds, money: money, goal: goal };
+      }
+
+      function foundCounts(found) {
+        var text = '걸음 기록 ' + found.steps.length + '개, 약 기록 ' + found.meds.length + '개';
+        if (found.money.length > 0) {
+          text += ', 용돈 기록 ' + found.money.length + '개';
+        }
+        return text;
       }
 
       function mergeBackup(found) {
         var beforeSteps = data.steps.slice();
         var beforeMeds = data.meds.slice();
         var beforeGoal = dailyGoal();
+        var beforeMoney = data.money.slice();
+        found.money.forEach(function (rec) {
+          var i = findMoney(rec.id);
+          if (i >= 0) {
+            data.money[i] = rec;
+          } else {
+            data.money.push(rec);
+          }
+        });
         if (found.goal !== null) {
           data.settings.dailyGoal = found.goal;
         }
@@ -1719,6 +2304,7 @@
           data.steps = beforeSteps;
           data.meds = beforeMeds;
           data.settings.dailyGoal = beforeGoal;
+          data.money = beforeMoney;
           showMessage(backupMessage, SAVE_FAIL_TEXT, 'error');
           return;
         }
@@ -1731,7 +2317,11 @@
         renderWeek();
         renderMonth();
         renderRecent();
-        showMessage(backupMessage, '불러왔어요. 걸음 기록 ' + found.steps.length + '개, 약 기록 ' + found.meds.length + '개', 'ok');
+        if (moneyEditing !== null) {
+          stopMoneyEdit(true);
+        }
+        renderMoney();
+        showMessage(backupMessage, '불러왔어요. ' + foundCounts(found), 'ok');
       }
 
       function readFileText(file, done, fail) {
@@ -1763,13 +2353,13 @@
             showMessage(backupMessage, '걷기 수첩 기록 파일이 아니에요. [파일로 저장하기]로 만든 파일을 골라 주세요', 'error');
             return;
           }
-          if (found.steps.length === 0 && found.meds.length === 0) {
+          if (found.steps.length === 0 && found.meds.length === 0 && found.money.length === 0) {
             showMessage(backupMessage, '이 파일에는 기록이 없어요', 'error');
             return;
           }
           askOnScreen({
             text: '파일의 기록을 불러올까요?',
-            detail: '걸음 기록 ' + found.steps.length + '개, 약 기록 ' + found.meds.length + '개가 있어요. 지금 기록은 지워지지 않고, 같은 날짜·시간대는 파일 쪽 숫자로 바뀌어요.' +
+            detail: foundCounts(found) + '가 있어요. 지금 기록은 지워지지 않고, 같은 날짜·시간대는 파일 쪽 숫자로 바뀌어요.' +
               (found.goal !== null && found.goal !== dailyGoal() ? ' 하루 목표도 ' + withCommas(found.goal) + '보로 바뀌어요.' : ''),
             yes: '불러올게요',
             no: '그만둘게요'
@@ -1792,6 +2382,8 @@
       renderWeek();
       renderMonth();
       renderRecent();
+      moneyDate.value = localDateString(new Date());
+      renderMoney();
 
       /* 화면을 켜 둔 채 날짜가 바뀌어도 '오늘'이 맞게 보이도록 다시 계산 */
       document.addEventListener('visibilitychange', function () {
