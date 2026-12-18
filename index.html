@@ -280,6 +280,37 @@
     td.steps-cell {
       text-align: right;
       padding-right: 8px;
+      white-space: nowrap;
+    }
+
+    .day-name {
+      display: block;
+      font-weight: 700;
+    }
+
+    .day-date {
+      display: block;
+      font-size: 18px;
+    }
+
+    th,
+    td {
+      white-space: nowrap;
+    }
+
+    td.meds-cell,
+    #week-average {
+      white-space: normal;
+    }
+
+    td.meds-cell {
+      text-align: left;
+      padding-left: 8px;
+      width: 100%;
+    }
+
+    tr.today td {
+      background: #fff3cc;
     }
 
     tfoot td {
@@ -382,15 +413,7 @@
             <th scope="col">약</th>
           </tr>
         </thead>
-        <tbody id="week-body">
-          <tr><td>월</td><td class="steps-cell">-</td><td></td></tr>
-          <tr><td>화</td><td class="steps-cell">-</td><td></td></tr>
-          <tr><td>수</td><td class="steps-cell">-</td><td></td></tr>
-          <tr><td>목</td><td class="steps-cell">-</td><td></td></tr>
-          <tr><td>금</td><td class="steps-cell">-</td><td></td></tr>
-          <tr><td>토</td><td class="steps-cell">-</td><td></td></tr>
-          <tr><td>일</td><td class="steps-cell">-</td><td></td></tr>
-        </tbody>
+        <tbody id="week-body"></tbody>
         <tfoot>
           <tr><td>합계</td><td class="steps-cell" id="week-total">0보</td><td></td></tr>
           <tr><td>평균</td><td colspan="2" id="week-average">아직 기록이 없어요</td></tr>
@@ -647,6 +670,7 @@
           return;
         }
         renderToday();
+        renderWeek();
         countInput.value = '';
         memoInput.value = '';
         showMessage(saveMessage, '저장했어요', 'ok');
@@ -792,6 +816,7 @@
         }
         showMessage(medMessage, '', '');
         renderMeds();
+        renderWeek();
         return true;
       }
 
@@ -832,16 +857,107 @@
         });
       });
 
+      /* ---------- 이번 주 요약 표 (월요일 ~ 일요일) ---------- */
+      var DAY_NAMES = ['월', '화', '수', '목', '금', '토', '일'];
+      var weekBody = document.getElementById('week-body');
+      var weekTotalEl = document.getElementById('week-total');
+      var weekAverageEl = document.getElementById('week-average');
+
+      /* 오늘이 들어 있는 주의 월요일부터 일요일까지 7일 (해가 바뀌어도 그대로 이어짐) */
+      function thisWeekDates(now) {
+        var fromMonday = (now.getDay() + 6) % 7;
+        var dates = [];
+        for (var i = 0; i < 7; i++) {
+          dates.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() - fromMonday + i));
+        }
+        return dates;
+      }
+
+      function hasSteps(date) {
+        for (var i = 0; i < data.steps.length; i++) {
+          if (data.steps[i].date === date) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function addCell(row, className) {
+        var cell = document.createElement('td');
+        if (className) {
+          cell.className = className;
+        }
+        row.appendChild(cell);
+        return cell;
+      }
+
+      function renderWeek() {
+        var now = new Date();
+        var today = localDateString(now);
+        var weekTotal = 0;
+        var daysWithSteps = 0;
+
+        weekBody.textContent = '';
+        thisWeekDates(now).forEach(function (d, i) {
+          var date = localDateString(d);
+          var row = document.createElement('tr');
+          if (date === today) {
+            row.className = 'today';
+          }
+
+          var dayCell = addCell(row, '');
+          var nameEl = document.createElement('span');
+          nameEl.className = 'day-name';
+          nameEl.textContent = DAY_NAMES[i];
+          var dateEl = document.createElement('span');
+          dateEl.className = 'day-date';
+          dateEl.textContent = (d.getMonth() + 1) + '/' + d.getDate();
+          dayCell.appendChild(nameEl);
+          dayCell.appendChild(dateEl);
+
+          var stepsCell = addCell(row, 'steps-cell');
+          if (hasSteps(date)) {
+            var total = dayTotal(date);
+            weekTotal += total;
+            daysWithSteps += 1;
+            stepsCell.textContent = withCommas(total) + '보';
+          } else {
+            stepsCell.textContent = '-';
+          }
+
+          var medsCell = addCell(row, 'meds-cell');
+          var taken = [];
+          if (findMed(date, 'bp') >= 0) {
+            taken.push('혈압약✓');
+          }
+          if (findMed(date, 'supplement') >= 0) {
+            taken.push('영양제✓');
+          }
+          medsCell.textContent = taken.join(' ');
+
+          weekBody.appendChild(row);
+        });
+
+        weekTotalEl.textContent = withCommas(weekTotal) + '보';
+        if (daysWithSteps === 0) {
+          weekAverageEl.textContent = '아직 기록이 없어요';
+        } else {
+          weekAverageEl.textContent = withCommas(Math.round(weekTotal / daysWithSteps)) + '보';
+        }
+      }
+
       /* ---------- 처음 화면 ---------- */
       dateInput.value = localDateString(new Date());
       renderToday();
       renderMeds();
+      renderWeek();
 
       /* 화면을 켜 둔 채 날짜가 바뀌어도 '오늘'이 맞게 보이도록 다시 계산 */
       document.addEventListener('visibilitychange', function () {
         if (!document.hidden) {
           renderToday();
           renderMeds();
+          renderWeek();
         }
       });
     })();
