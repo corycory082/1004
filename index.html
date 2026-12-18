@@ -32,6 +32,20 @@
       margin: 0 auto;
     }
 
+    .load-error {
+      background: #fde8eb;
+      border: 2px solid #a3001b;
+      border-radius: 12px;
+      color: #a3001b;
+      font-weight: 700;
+      padding: 14px;
+      margin-bottom: 20px;
+    }
+
+    .load-error[hidden] {
+      display: none;
+    }
+
     h1 {
       margin: 8px 0 20px;
       font-size: 30px;
@@ -399,6 +413,8 @@
     <!-- 1. 제목 -->
     <h1>나의 걷기 수첩</h1>
 
+    <div class="load-error" id="load-error" role="alert" hidden></div>
+
     <!-- 2. 오늘 요약 -->
     <section aria-labelledby="today-title">
       <h2 id="today-title">오늘 요약</h2>
@@ -591,6 +607,13 @@
 
       var data = loadData();
 
+      /* 처음 열 때 기록을 읽지 못했으면 맨 위에 알림 */
+      if (loadFailed) {
+        var loadError = document.getElementById('load-error');
+        loadError.textContent = '저장된 기록을 불러오지 못했어요. 브라우저 설정을 확인해 주세요';
+        loadError.hidden = false;
+      }
+
       /* ---------- 안내 글 ---------- */
       function showMessage(el, text, kind) {
         el.textContent = text;
@@ -647,6 +670,29 @@
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && !dialog.hidden) {
           closeDialog(false);
+        }
+      });
+
+      /* ---------- 메모 20자 제한 ----------
+         한글은 글자를 조합하는 동안 20자를 넘게 들어가는 휴대폰이 있어서,
+         조합이 끝나면 20자로 잘라 줌 */
+      var MEMO_MAX = 20;
+      var memoComposing = false;
+
+      function trimMemo() {
+        if (memoInput.value.length > MEMO_MAX) {
+          memoInput.value = memoInput.value.slice(0, MEMO_MAX);
+        }
+      }
+
+      memoInput.addEventListener('compositionstart', function () { memoComposing = true; });
+      memoInput.addEventListener('compositionend', function () {
+        memoComposing = false;
+        trimMemo();
+      });
+      memoInput.addEventListener('input', function () {
+        if (!memoComposing) {
+          trimMemo();
         }
       });
 
@@ -814,7 +860,7 @@
           date: date,
           slot: selectedSlot,
           count: result.count,
-          memo: memoInput.value.trim().slice(0, 20)
+          memo: memoInput.value.trim().slice(0, MEMO_MAX)
         };
 
         if (record.count > BIG_STEPS) {
