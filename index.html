@@ -399,6 +399,20 @@
       width: 100%;
     }
 
+    /* 기록 보관 (파일로 저장하기, 파일에서 불러오기) */
+    .backup-note {
+      margin: 0 0 14px;
+    }
+
+    .backup-buttons {
+      display: grid;
+      gap: 14px;
+    }
+
+    .backup-buttons button {
+      width: 100%;
+    }
+
     /* 맨 아래 안내 */
     footer {
       margin: 8px 0 24px;
@@ -513,6 +527,18 @@
     </section>
 
     <!-- 8. 맨 아래 안내 -->
+    <!-- 기록 보관 -->
+    <section aria-labelledby="backup-title">
+      <h2 id="backup-title">기록 보관</h2>
+      <p class="backup-note">기록을 파일로 저장해 두면, 휴대폰을 바꾸거나 기록이 지워졌을 때 [파일에서 불러오기]로 되살릴 수 있어요.</p>
+      <div class="backup-buttons">
+        <button type="button" id="backup-save">파일로 저장하기</button>
+        <button type="button" id="backup-load">파일에서 불러오기</button>
+      </div>
+      <input type="file" id="backup-file" accept=".json,application/json" hidden>
+      <div class="message" id="backup-message" role="status"></div>
+    </section>
+
     <footer>
       휴대폰 인터넷 기록을 지우면 수첩 기록도 사라질 수 있어요.
     </footer>
@@ -1224,6 +1250,216 @@
           recentList.appendChild(item);
         });
       }
+
+      /* ---------- 기록 보관: 파일로 저장하기, 파일에서 불러오기 ---------- */
+      var backupSave = document.getElementById('backup-save');
+      var backupLoad = document.getElementById('backup-load');
+      var backupFile = document.getElementById('backup-file');
+      var backupMessage = document.getElementById('backup-message');
+
+      /* Claude 안에서 열었을 때는 Claude가 주는 저장 기능을 씀.
+         보통 인터넷 브라우저에서는 이 부분이 아무 일도 하지 않음. */
+      var insideClaude = !!(window.claude && typeof window.claude.use === 'function');
+      var claudeDownloads = null;
+      if (insideClaude) {
+        window.claude.use('downloads').then(function (d) {
+          claudeDownloads = d;
+        }, function () {
+          claudeDownloads = null;
+        });
+      }
+
+      function backupFileName() {
+        /* 한글 파일 이름은 일부 휴대폰 브라우저가 "download"로 바꿔 버려서 영어로 씀 */
+        return 'walking-note-' + localDateString(new Date()) + '.json';
+      }
+
+      function backupText() {
+        var now = new Date();
+        return JSON.stringify({
+          app: 'walkingNote',
+          version: 1,
+          savedAt: localDateString(now) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()),
+          steps: data.steps,
+          meds: data.meds
+        }, null, 2);
+      }
+
+      function downloadInBrowser(filename, text) {
+        var blob = new Blob([text], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      }
+
+      backupSave.addEventListener('click', function () {
+        showMessage(backupMessage, '', '');
+        if (data.steps.length === 0 && data.meds.length === 0) {
+          showMessage(backupMessage, '아직 저장할 기록이 없어요', 'error');
+          return;
+        }
+        var filename = backupFileName();
+        var text = backupText();
+
+        if (!insideClaude) {
+          try {
+            downloadInBrowser(filename, text);
+            showMessage(backupMessage, '파일을 만들었어요. 휴대폰의 "다운로드" 폴더(내 파일)에서 "' + filename + '"을 확인해 주세요', 'ok');
+          } catch (e) {
+            showMessage(backupMessage, '파일을 저장하지 못했어요. 잠시 뒤에 다시 해 주세요', 'error');
+          }
+          return;
+        }
+
+        if (!claudeDownloads) {
+          showMessage(backupMessage, '여기서는 파일로 저장할 수 없어요. 잠시 뒤에 다시 눌러 보시거나, 인터넷 브라우저에서 열어 저장해 주세요', 'error');
+          return;
+        }
+        claudeDownloads.save({ filename: filename, data: text }).then(function () {
+          showMessage(backupMessage, '파일을 저장했어요: ' + filename, 'ok');
+        }, function (err) {
+          var code = err && err.code;
+          if (code === 'declined') {
+            showMessage(backupMessage, '저장을 그만뒀어요', '');
+          } else if (code === 'host_unavailable') {
+            showMessage(backupMessage, '이 앱에서는 파일을 저장할 수 없어요. 인터넷 브라우저나 컴퓨터에서 열어 저장해 주세요', 'error');
+          } else {
+            showMessage(backupMessage, '파일을 저장하지 못했어요. 잠시 뒤에 다시 해 주세요', 'error');
+          }
+        });
+      });
+
+      /* 파일 안의 기록이 올바른지 하나하나 확인 */
+      function validDate(text) {
+        if (typeof text !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+          return false;
+        }
+        var p = text.split('-');
+        var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+        return localDateString(d) === text;
+      }
+
+      function readBackup(text) {
+        var parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch (e) {
+          return null;
+        }
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.steps) || !Array.isArray(parsed.meds)) {
+          return null;
+        }
+        var steps = [];
+        var meds = [];
+        for (var i = 0; i < parsed.steps.length; i++) {
+          var s = parsed.steps[i];
+          if (!s || !validDate(s.date) || !SLOT_NAMES.hasOwnProperty(s.slot) ||
+              typeof s.count !== 'number' || !Number.isInteger(s.count) || s.count < 1 ||
+              (s.memo !== undefined && typeof s.memo !== 'string')) {
+            return null;
+          }
+          steps.push({ date: s.date, slot: s.slot, count: s.count, memo: (s.memo || '').slice(0, MEMO_MAX) });
+        }
+        for (var j = 0; j < parsed.meds.length; j++) {
+          var m = parsed.meds[j];
+          var t = m && typeof m.time === 'string' && /^(\d{2}):(\d{2})$/.exec(m.time);
+          if (!m || !validDate(m.date) || !MED_NAMES.hasOwnProperty(m.type) ||
+              !t || Number(t[1]) > 23 || Number(t[2]) > 59) {
+            return null;
+          }
+          meds.push({ date: m.date, type: m.type, time: m.time });
+        }
+        return { steps: steps, meds: meds };
+      }
+
+      function mergeBackup(found) {
+        var beforeSteps = data.steps.slice();
+        var beforeMeds = data.meds.slice();
+        found.steps.forEach(function (rec) {
+          var i = findStep(rec.date, rec.slot);
+          if (i >= 0) {
+            data.steps[i] = rec;
+          } else {
+            data.steps.push(rec);
+          }
+        });
+        found.meds.forEach(function (rec) {
+          var i = findMed(rec.date, rec.type);
+          if (i >= 0) {
+            data.meds[i] = rec;
+          } else {
+            data.meds.push(rec);
+          }
+        });
+        if (!saveData(data)) {
+          data.steps = beforeSteps;
+          data.meds = beforeMeds;
+          showMessage(backupMessage, SAVE_FAIL_TEXT, 'error');
+          return;
+        }
+        if (editing !== null) {
+          stopEditing(true);
+        }
+        renderToday();
+        renderMeds();
+        renderWeek();
+        renderRecent();
+        showMessage(backupMessage, '불러왔어요. 걸음 기록 ' + found.steps.length + '개, 약 기록 ' + found.meds.length + '개', 'ok');
+      }
+
+      function readFileText(file, done, fail) {
+        if (file.text) {
+          file.text().then(done, fail);
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () { done(String(reader.result)); };
+        reader.onerror = fail;
+        reader.readAsText(file);
+      }
+
+      backupLoad.addEventListener('click', function () {
+        showMessage(backupMessage, '', '');
+        backupFile.value = '';
+        backupFile.click();
+      });
+
+      backupFile.addEventListener('change', function () {
+        var file = backupFile.files && backupFile.files[0];
+        if (!file) {
+          return;
+        }
+        readFileText(file, function (text) {
+          backupFile.value = '';
+          var found = readBackup(text);
+          if (!found) {
+            showMessage(backupMessage, '걷기 수첩 기록 파일이 아니에요. [파일로 저장하기]로 만든 파일을 골라 주세요', 'error');
+            return;
+          }
+          if (found.steps.length === 0 && found.meds.length === 0) {
+            showMessage(backupMessage, '이 파일에는 기록이 없어요', 'error');
+            return;
+          }
+          askOnScreen({
+            text: '파일의 기록을 불러올까요?',
+            detail: '걸음 기록 ' + found.steps.length + '개, 약 기록 ' + found.meds.length + '개가 있어요. 지금 기록은 지워지지 않고, 같은 날짜·시간대는 파일 쪽 숫자로 바뀌어요.',
+            yes: '불러올게요',
+            no: '그만둘게요'
+          }, function (yes) {
+            if (yes) {
+              mergeBackup(found);
+            }
+          });
+        }, function () {
+          backupFile.value = '';
+          showMessage(backupMessage, '파일을 읽지 못했어요. 다시 골라 주세요', 'error');
+        });
+      });
 
       /* ---------- 처음 화면 ---------- */
       dateInput.value = localDateString(new Date());
