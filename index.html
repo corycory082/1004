@@ -111,6 +111,7 @@
 
     .med-button {
       min-height: 88px;
+      padding: 8px 4px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -122,6 +123,19 @@
       font-size: 18px;
       font-weight: 400;
       color: #1a1a1a;
+    }
+
+    .med-button.taken {
+      background: #e3f1e5;
+      border-color: #1e6b2e;
+      color: #14501f;
+    }
+
+    .med-button.taken .med-time {
+      font-weight: 700;
+      font-size: 19px;
+      white-space: nowrap;
+      color: #14501f;
     }
 
     /* 걸음 입력 */
@@ -319,6 +333,7 @@
           <span class="med-time" id="med-supplement-time">아직 안 먹음</span>
         </button>
       </div>
+      <div class="message" id="med-message" role="status"></div>
     </section>
 
     <!-- 4. 걸음 입력 + 5. 저장 버튼 -->
@@ -716,14 +731,117 @@
         confirmReplaceThenWrite(record);
       });
 
+      /* ---------- 약 체크 ---------- */
+      var MED_NAMES = { bp: '혈압약', supplement: '영양제' };
+      var MED_OBJECT = { bp: '혈압약을', supplement: '영양제를' };
+      var medButtons = {
+        bp: document.getElementById('med-bp'),
+        supplement: document.getElementById('med-supplement')
+      };
+      var medTimes = {
+        bp: document.getElementById('med-bp-time'),
+        supplement: document.getElementById('med-supplement-time')
+      };
+      var medMessage = document.getElementById('med-message');
+
+      /* "08:15" → "오전 8:15", "15:40" → "오후 3:40" */
+      function koreanTime(hhmm) {
+        var parts = String(hhmm).split(':');
+        var h = Number(parts[0]);
+        var m = parts[1] || '00';
+        var ampm = h < 12 ? '오전' : '오후';
+        var h12 = h % 12;
+        if (h12 === 0) {
+          h12 = 12;
+        }
+        return ampm + ' ' + h12 + ':' + m;
+      }
+
+      function findMed(date, type) {
+        for (var i = 0; i < data.meds.length; i++) {
+          if (data.meds[i].date === date && data.meds[i].type === type) {
+            return i;
+          }
+        }
+        return -1;
+      }
+
+      function renderMeds() {
+        var today = localDateString(new Date());
+        Object.keys(medButtons).forEach(function (type) {
+          var index = findMed(today, type);
+          if (index >= 0) {
+            medTimes[type].textContent = '✓ ' + koreanTime(data.meds[index].time);
+            medButtons[type].classList.add('taken');
+            medButtons[type].setAttribute('aria-label', MED_NAMES[type] + ', 먹음 ' + koreanTime(data.meds[index].time));
+          } else {
+            medTimes[type].textContent = '아직 안 먹음';
+            medButtons[type].classList.remove('taken');
+            medButtons[type].setAttribute('aria-label', MED_NAMES[type] + ', 아직 안 먹음');
+          }
+        });
+      }
+
+      function changeMeds(change) {
+        var before = data.meds.slice();
+        change();
+        if (!saveData(data)) {
+          data.meds = before;
+          showMessage(medMessage, SAVE_FAIL_TEXT, 'error');
+          return false;
+        }
+        showMessage(medMessage, '', '');
+        renderMeds();
+        return true;
+      }
+
+      Object.keys(medButtons).forEach(function (type) {
+        medButtons[type].addEventListener('click', function () {
+          var now = new Date();
+          var today = localDateString(now);
+          var index = findMed(today, type);
+
+          if (index < 0) {
+            changeMeds(function () {
+              data.meds.push({
+                date: today,
+                type: type,
+                time: pad2(now.getHours()) + ':' + pad2(now.getMinutes())
+              });
+            });
+            return;
+          }
+
+          var takenAt = koreanTime(data.meds[index].time);
+          askOnScreen({
+            text: '오늘 이미 ' + takenAt + '에 드셨어요',
+            detail: MED_OBJECT[type] + ' 잘못 누르셨다면 [취소]를 눌러 주세요. 체크가 지워져요.',
+            yes: '확인',
+            no: '취소'
+          }, function (ok) {
+            if (ok) {
+              return;
+            }
+            changeMeds(function () {
+              var i = findMed(today, type);
+              if (i >= 0) {
+                data.meds.splice(i, 1);
+              }
+            });
+          });
+        });
+      });
+
       /* ---------- 처음 화면 ---------- */
       dateInput.value = localDateString(new Date());
       renderToday();
+      renderMeds();
 
       /* 화면을 켜 둔 채 날짜가 바뀌어도 '오늘'이 맞게 보이도록 다시 계산 */
       document.addEventListener('visibilitychange', function () {
         if (!document.hidden) {
           renderToday();
+          renderMeds();
         }
       });
     })();
