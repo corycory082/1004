@@ -324,6 +324,67 @@
       margin: 0;
     }
 
+    .record {
+      padding: 14px 0;
+      border-bottom: 2px solid #ece7dc;
+    }
+
+    .record:first-child {
+      padding-top: 0;
+    }
+
+    .record:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .record-title {
+      font-weight: 700;
+    }
+
+    .record-count {
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .record-memo {
+      margin-top: 2px;
+    }
+
+    .record-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 10px;
+    }
+
+    .record-buttons .delete-button {
+      border-color: #a3001b;
+      color: #a3001b;
+    }
+
+    /* 고치는 중 안내 */
+    .edit-banner {
+      background: #fff3cc;
+      border: 2px solid #b38600;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 18px;
+    }
+
+    .edit-banner[hidden] {
+      display: none;
+    }
+
+    .edit-banner p {
+      margin: 0 0 10px;
+      font-weight: 700;
+    }
+
+    .edit-banner button {
+      width: 100%;
+    }
+
     /* 맨 아래 안내 */
     footer {
       margin: 8px 0 24px;
@@ -370,6 +431,11 @@
     <!-- 4. 걸음 입력 + 5. 저장 버튼 -->
     <section aria-labelledby="input-title">
       <h2 id="input-title">걸음 적기</h2>
+
+      <div class="edit-banner" id="edit-banner" hidden>
+        <p id="edit-banner-text"></p>
+        <button type="button" id="edit-cancel">그만 고치기</button>
+      </div>
 
       <div class="field">
         <label class="field-label" for="step-date">날짜</label>
@@ -427,6 +493,7 @@
       <div id="recent-list">
         <p class="empty-note">아직 기록이 없어요.</p>
       </div>
+      <div class="message" id="recent-message" role="status"></div>
     </section>
 
     <!-- 8. 맨 아래 안내 -->
@@ -656,8 +723,22 @@
         }
       }
 
+      /* 고치는 중인 기록 (날짜와 시간대). 고치는 중이 아니면 null */
+      var editing = null;
+
+      function isEditing(date, slot) {
+        return editing !== null && editing.date === date && editing.slot === slot;
+      }
+
       function writeStep(record) {
         var before = data.steps.slice();
+        if (editing !== null && !isEditing(record.date, record.slot)) {
+          /* 날짜나 시간대를 바꿔 고친 경우: 원래 자리의 기록은 빼고 새 자리에 넣음 */
+          var originalIndex = findStep(editing.date, editing.slot);
+          if (originalIndex >= 0) {
+            data.steps.splice(originalIndex, 1);
+          }
+        }
         var index = findStep(record.date, record.slot);
         if (index >= 0) {
           data.steps[index] = record;
@@ -669,8 +750,8 @@
           showMessage(saveMessage, SAVE_FAIL_TEXT, 'error');
           return;
         }
-        renderToday();
-        renderWeek();
+        stopEditing(false);
+        renderAllSteps();
         countInput.value = '';
         memoInput.value = '';
         showMessage(saveMessage, '저장했어요', 'ok');
@@ -682,7 +763,7 @@
 
       function confirmReplaceThenWrite(record) {
         var index = findStep(record.date, record.slot);
-        if (index < 0) {
+        if (index < 0 || isEditing(record.date, record.slot)) {
           writeStep(record);
           return;
         }
@@ -946,11 +1027,164 @@
         }
       }
 
+      /* ---------- 최근 기록 목록 (고치기, 지우기) ---------- */
+      var RECENT_COUNT = 10;
+      var SLOT_ORDER = { morning: 0, afternoon: 1, night: 2 };
+      var WEEKDAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+      var recentList = document.getElementById('recent-list');
+      var recentMessage = document.getElementById('recent-message');
+      var editBanner = document.getElementById('edit-banner');
+      var editBannerText = document.getElementById('edit-banner-text');
+      var editCancel = document.getElementById('edit-cancel');
+      var inputSection = document.getElementById('input-title').parentNode;
+
+      /* "2026-12-18" → "12/18 (금)" */
+      function dateLabel(ymd) {
+        var p = String(ymd).split('-');
+        var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+        return (d.getMonth() + 1) + '/' + d.getDate() + ' (' + WEEKDAY_NAMES[d.getDay()] + ')';
+      }
+
+      function recordTitle(rec) {
+        return dateLabel(rec.date) + ' ' + SLOT_NAMES[rec.slot];
+      }
+
+      function renderAllSteps() {
+        renderToday();
+        renderWeek();
+        renderRecent();
+      }
+
+      function startEditing(rec) {
+        clearMessages();
+        showMessage(recentMessage, '', '');
+        editing = { date: rec.date, slot: rec.slot };
+        dateInput.value = rec.date;
+        selectSlot(rec.slot);
+        countInput.value = withCommas(rec.count);
+        memoInput.value = rec.memo || '';
+        editBannerText.textContent = recordTitle(rec) + ' 기록을 고치는 중이에요. 고친 뒤 [저장]을 눌러 주세요.';
+        editBanner.hidden = false;
+        inputSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        countInput.focus({ preventScroll: true });
+      }
+
+      function stopEditing(resetForm) {
+        editing = null;
+        editBanner.hidden = true;
+        editBannerText.textContent = '';
+        if (resetForm) {
+          clearMessages();
+          dateInput.value = localDateString(new Date());
+          countInput.value = '';
+          memoInput.value = '';
+        }
+      }
+
+      editCancel.addEventListener('click', function () {
+        stopEditing(true);
+        countInput.focus();
+      });
+
+      function deleteStep(rec) {
+        askOnScreen({
+          text: '정말 지울까요?',
+          detail: recordTitle(rec) + ' ' + withCommas(rec.count) + '보',
+          yes: '지울게요',
+          no: '그만둘게요'
+        }, function (yes) {
+          if (!yes) {
+            return;
+          }
+          var before = data.steps.slice();
+          var index = findStep(rec.date, rec.slot);
+          if (index < 0) {
+            return;
+          }
+          data.steps.splice(index, 1);
+          if (!saveData(data)) {
+            data.steps = before;
+            showMessage(recentMessage, SAVE_FAIL_TEXT, 'error');
+            return;
+          }
+          if (isEditing(rec.date, rec.slot)) {
+            stopEditing(true);
+          }
+          showMessage(recentMessage, '지웠어요', 'ok');
+          renderAllSteps();
+        });
+      }
+
+      function renderRecent() {
+        var sorted = data.steps.slice().sort(function (a, b) {
+          if (a.date !== b.date) {
+            return a.date < b.date ? 1 : -1;
+          }
+          return SLOT_ORDER[b.slot] - SLOT_ORDER[a.slot];
+        }).slice(0, RECENT_COUNT);
+
+        recentList.textContent = '';
+        if (sorted.length === 0) {
+          var empty = document.createElement('p');
+          empty.className = 'empty-note';
+          empty.textContent = '아직 기록이 없어요.';
+          recentList.appendChild(empty);
+          return;
+        }
+
+        sorted.forEach(function (rec) {
+          var item = document.createElement('div');
+          item.className = 'record';
+
+          var title = document.createElement('div');
+          title.className = 'record-title';
+          title.textContent = recordTitle(rec);
+          item.appendChild(title);
+
+          var count = document.createElement('div');
+          count.className = 'record-count';
+          count.textContent = withCommas(rec.count) + '보';
+          item.appendChild(count);
+
+          if (rec.memo) {
+            var memo = document.createElement('div');
+            memo.className = 'record-memo';
+            memo.textContent = '메모: ' + rec.memo;
+            item.appendChild(memo);
+          }
+
+          var buttons = document.createElement('div');
+          buttons.className = 'record-buttons';
+
+          var editButton = document.createElement('button');
+          editButton.type = 'button';
+          editButton.textContent = '고치기';
+          editButton.setAttribute('aria-label', recordTitle(rec) + ' 기록 고치기');
+          editButton.addEventListener('click', function () { startEditing(rec); });
+
+          var deleteButton = document.createElement('button');
+          deleteButton.type = 'button';
+          deleteButton.className = 'delete-button';
+          deleteButton.textContent = '지우기';
+          deleteButton.setAttribute('aria-label', recordTitle(rec) + ' 기록 지우기');
+          deleteButton.addEventListener('click', function () {
+            showMessage(recentMessage, '', '');
+            deleteStep(rec);
+          });
+
+          buttons.appendChild(editButton);
+          buttons.appendChild(deleteButton);
+          item.appendChild(buttons);
+          recentList.appendChild(item);
+        });
+      }
+
       /* ---------- 처음 화면 ---------- */
       dateInput.value = localDateString(new Date());
       renderToday();
       renderMeds();
       renderWeek();
+      renderRecent();
 
       /* 화면을 켜 둔 채 날짜가 바뀌어도 '오늘'이 맞게 보이도록 다시 계산 */
       document.addEventListener('visibilitychange', function () {
