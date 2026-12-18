@@ -365,6 +365,37 @@
       border-top: 3px solid #1a1a1a;
     }
 
+    /* 월별 기록 */
+    .month-title {
+      margin: 0 0 12px;
+      font-size: 26px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .month-nav {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .month-nav button:disabled {
+      border-style: dashed;
+      border-color: #6b6b6b;
+      color: #444444;
+      cursor: default;
+    }
+
+    .month-empty {
+      margin: 0;
+    }
+
+    .month-empty[hidden],
+    .month-table[hidden] {
+      display: none;
+    }
+
     /* 최근 기록 */
     .empty-note {
       margin: 0;
@@ -551,6 +582,31 @@
         <tfoot>
           <tr><td>합계</td><td class="steps-cell" id="week-total">0보</td><td></td></tr>
           <tr><td>평균</td><td colspan="2" id="week-average">아직 기록이 없어요</td></tr>
+        </tfoot>
+      </table>
+    </section>
+
+    <!-- 월별 기록 -->
+    <section aria-labelledby="month-heading">
+      <h2 id="month-heading">월별 기록</h2>
+      <p class="month-title" id="month-title" aria-live="polite"></p>
+      <div class="month-nav">
+        <button type="button" id="month-prev">◀ 지난달</button>
+        <button type="button" id="month-next">다음달 ▶</button>
+      </div>
+      <p class="month-empty" id="month-empty" hidden>이 달에는 기록이 없어요.</p>
+      <table class="month-table" id="month-table">
+        <thead>
+          <tr>
+            <th scope="col">날짜</th>
+            <th scope="col">걸음</th>
+            <th scope="col">약</th>
+          </tr>
+        </thead>
+        <tbody id="month-body"></tbody>
+        <tfoot>
+          <tr><td>합계</td><td class="steps-cell" id="month-total">0보</td><td></td></tr>
+          <tr><td>평균</td><td colspan="2" id="month-average"></td></tr>
         </tfoot>
       </table>
     </section>
@@ -1103,6 +1159,7 @@
         showMessage(medMessage, '', '');
         renderMeds();
         renderWeek();
+        renderMonth();
         return true;
       }
 
@@ -1232,7 +1289,129 @@
         }
       }
 
+      /* ---------- 월별 기록 (기록한 날만) ---------- */
+      var monthTitle = document.getElementById('month-title');
+      var monthPrev = document.getElementById('month-prev');
+      var monthNext = document.getElementById('month-next');
+      var monthEmpty = document.getElementById('month-empty');
+      var monthTable = document.getElementById('month-table');
+      var monthBody = document.getElementById('month-body');
+      var monthTotalEl = document.getElementById('month-total');
+      var monthAverageEl = document.getElementById('month-average');
+      var WEEK_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+
+      /* 보고 있는 달 (처음에는 이번 달) */
+      var viewYear = new Date().getFullYear();
+      var viewMonth = new Date().getMonth();
+
+      function monthPrefix(y, m) {
+        return y + '-' + pad2(m + 1) + '-';
+      }
+
+      function isCurrentOrLater(y, m) {
+        var now = new Date();
+        return y > now.getFullYear() || (y === now.getFullYear() && m >= now.getMonth());
+      }
+
+      function renderMonth() {
+        var prefix = monthPrefix(viewYear, viewMonth);
+        var today = localDateString(new Date());
+        monthTitle.textContent = viewYear + '년 ' + (viewMonth + 1) + '월';
+        monthNext.disabled = isCurrentOrLater(viewYear, viewMonth);
+
+        /* 이 달에 걸음이나 약을 적은 날짜만 모음 */
+        var dates = {};
+        data.steps.forEach(function (s) {
+          if (String(s.date).indexOf(prefix) === 0) {
+            dates[s.date] = true;
+          }
+        });
+        data.meds.forEach(function (m) {
+          if (String(m.date).indexOf(prefix) === 0) {
+            dates[m.date] = true;
+          }
+        });
+        var list = Object.keys(dates).sort();
+
+        monthBody.textContent = '';
+        if (list.length === 0) {
+          monthEmpty.hidden = false;
+          monthTable.hidden = true;
+          return;
+        }
+        monthEmpty.hidden = true;
+        monthTable.hidden = false;
+
+        var total = 0;
+        var daysWithSteps = 0;
+        list.forEach(function (date) {
+          var p = date.split('-');
+          var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+          var row = document.createElement('tr');
+          if (date === today) {
+            row.className = 'today';
+          }
+
+          var dayCell = addCell(row, '');
+          var nameEl = document.createElement('span');
+          nameEl.className = 'day-name';
+          nameEl.textContent = d.getDate() + '일';
+          var weekEl = document.createElement('span');
+          weekEl.className = 'day-date';
+          weekEl.textContent = '(' + WEEK_NAMES[d.getDay()] + ')';
+          dayCell.appendChild(nameEl);
+          dayCell.appendChild(weekEl);
+
+          var stepsCell = addCell(row, 'steps-cell');
+          if (hasSteps(date)) {
+            var dt = dayTotal(date);
+            total += dt;
+            daysWithSteps += 1;
+            stepsCell.textContent = withCommas(dt) + '보';
+          } else {
+            stepsCell.textContent = '-';
+          }
+
+          var medsCell = addCell(row, 'meds-cell');
+          var taken = [];
+          if (findMed(date, 'bp') >= 0) {
+            taken.push('혈압약✓');
+          }
+          if (findMed(date, 'supplement') >= 0) {
+            taken.push('영양제✓');
+          }
+          medsCell.textContent = taken.join(' ');
+
+          monthBody.appendChild(row);
+        });
+
+        monthTotalEl.textContent = withCommas(total) + '보';
+        monthAverageEl.textContent = daysWithSteps === 0 ? '걸음 기록이 없어요' : withCommas(Math.round(total / daysWithSteps)) + '보';
+      }
+
+      monthPrev.addEventListener('click', function () {
+        viewMonth -= 1;
+        if (viewMonth < 0) {
+          viewMonth = 11;
+          viewYear -= 1;
+        }
+        renderMonth();
+      });
+
+      monthNext.addEventListener('click', function () {
+        if (isCurrentOrLater(viewYear, viewMonth)) {
+          return;
+        }
+        viewMonth += 1;
+        if (viewMonth > 11) {
+          viewMonth = 0;
+          viewYear += 1;
+        }
+        renderMonth();
+      });
+
       /* ---------- 최근 기록 목록 (고치기, 지우기) ---------- */
+
       var RECENT_COUNT = 10;
       var SLOT_ORDER = { morning: 0, afternoon: 1, night: 2 };
       var WEEKDAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
@@ -1257,6 +1436,7 @@
       function renderAllSteps() {
         renderToday();
         renderWeek();
+        renderMonth();
         renderRecent();
       }
 
@@ -1549,6 +1729,7 @@
         renderToday();
         renderMeds();
         renderWeek();
+        renderMonth();
         renderRecent();
         showMessage(backupMessage, '불러왔어요. 걸음 기록 ' + found.steps.length + '개, 약 기록 ' + found.meds.length + '개', 'ok');
       }
@@ -1609,6 +1790,7 @@
       renderToday();
       renderMeds();
       renderWeek();
+      renderMonth();
       renderRecent();
 
       /* 화면을 켜 둔 채 날짜가 바뀌어도 '오늘'이 맞게 보이도록 다시 계산 */
@@ -1617,6 +1799,7 @@
           renderToday();
           renderMeds();
           renderWeek();
+          renderMonth();
         }
       });
     })();
